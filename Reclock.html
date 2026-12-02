@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tampico ↔ Manchester hours</title>
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#f3f1ec; --surface:#ffffff; --ink:#1b2a2f; --muted:#5d6b70;
+  --mx:#0c6b58; --uk:#2b3f8f; --line:#d9d6cd; --good:#dff0e6; --night:#e9e7f1;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#10181b; --surface:#182226; --ink:#eaf0ee; --muted:#93a3a7;
+    --mx:#5fd1b0; --uk:#9db1ff; --line:#2a3a3f; --good:#1c3a30; --night:#232338;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10181b; --surface:#182226; --ink:#eaf0ee; --muted:#93a3a7;
+  --mx:#5fd1b0; --uk:#9db1ff; --line:#2a3a3f; --good:#1c3a30; --night:#232338;
+}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;line-height:1.4}
+main{max-width:520px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.5rem;margin:4px 0 4px;font-weight:700;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 18px;font-size:.95rem}
+.now{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.clock{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+.clock h2{margin:0;font-size:.95rem;font-weight:600}
+.clock .t{font-size:2.4rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin:2px 0}
+.clock .d{color:var(--muted);font-size:.85rem}
+.mx h2,.mx .t{color:var(--mx)} .uk h2,.uk .t{color:var(--uk)}
+.diff{margin:14px 0 22px;padding:12px 14px;border-left:4px solid var(--uk);background:var(--surface);border-radius:0 10px 10px 0;font-size:1rem}
+.legend{display:flex;gap:14px;font-size:.8rem;color:var(--muted);margin:0 0 8px;flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1px solid var(--line)}
+.rows{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.row{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.cell{padding:10px 14px;font-variant-numeric:tabular-nums}
+.cell b{font-size:1.15rem;font-weight:650}
+.cell small{display:block;color:var(--muted);font-size:.75rem}
+.cell.good{background:var(--good)} .cell.night{background:var(--night)}
+.cell+.cell{border-left:1px solid var(--line)}
+.hd{font-weight:600;font-size:.85rem}
+.hd .cell{padding:8px 14px}
+.hd .cell:first-child{color:var(--mx)} .hd .cell:last-child{color:var(--uk)}
+.row.now-row .cell b::after{content:" now";font-size:.7rem;font-weight:500;color:var(--muted);margin-left:6px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Tampico ↔ Manchester</h1>
+  <p class="sub">The next 24 hours in both places.</p>
+
+  <section class="now" aria-label="Current time">
+    <div class="clock mx"><h2>Tampico, Mexico</h2><div class="t" id="mxT">--:--</div><div class="d" id="mxD"></div></div>
+    <div class="clock uk"><h2>Manchester, UK</h2><div class="t" id="ukT">--:--</div><div class="d" id="ukD"></div></div>
+  </section>
+
+  <p class="diff" id="diff"></p>
+
+  <p class="legend">
+    <span><i style="background:var(--good)"></i>Good time to call (9:00–21:59)</span>
+    <span><i style="background:var(--night)"></i>Asleep (22:00–06:59)</span>
+  </p>
+
+  <div class="rows" id="rows" role="table" aria-label="Next 24 hours"></div>
+</main>
+
+<script>
+const MX = "America/Mexico_City", UK = "Europe/London";
+function fmt(tz, d, opts){ return new Intl.DateTimeFormat("en-GB", Object.assign({timeZone: tz}, opts)).format(d); }
+function hm(tz, d){ return fmt(tz, d, {hour:"2-digit", minute:"2-digit", hour12:false}); }
+function day(tz, d){ return fmt(tz, d, {weekday:"short", day:"numeric", month:"short"}); }
+function hour(tz, d){ return parseInt(fmt(tz, d, {hour:"2-digit", hour12:false}), 10) % 24; }
+function offsetHours(d){
+  const parts = tz => {
+    const p = new Intl.DateTimeFormat("en-GB",{timeZone:tz,year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric",hour12:false}).formatToParts(d);
+    const o = {}; p.forEach(x => o[x.type] = parseInt(x.value,10));
+    return Date.UTC(o.year, o.month-1, o.day, o.hour % 24, o.minute);
+  };
+  return (parts(UK) - parts(MX)) / 3600000;
+}
+function cls(h){ return (h >= 9 && h < 22) ? "good" : (h >= 22 || h < 7) ? "night" : ""; }
+function cell(tz, d){
+  const h = hour(tz, d);
+  return '<div class="cell ' + cls(h) + '"><b>' + hm(tz, d) + '</b><small>' + day(tz, d) + '</small></div>';
+}
+function render(){
+  const now = new Date();
+  document.getElementById("mxT").textContent = hm(MX, now);
+  document.getElementById("ukT").textContent = hm(UK, now);
+  document.getElementById("mxD").textContent = day(MX, now);
+  document.getElementById("ukD").textContent = day(UK, now);
+  const off = offsetHours(now);
+  document.getElementById("diff").textContent =
+    "The UK is " + off + " hours ahead of Tampico right now. When it’s 12:00 in Tampico, it’s " + String(12 + off).padStart(2,"0") + ":00 in Manchester.";
+  let html = '<div class="row hd"><div class="cell">Tampico</div><div class="cell">Manchester</div></div>';
+  const next = new Date(now); next.setMinutes(0,0,0);
+  for (let i = 0; i <= 24; i++){
+    const d = i === 0 ? now : new Date(next.getTime() + i * 3600000);
+    html += '<div class="row' + (i === 0 ? ' now-row' : '') + '">' + cell(MX, d) + cell(UK, d) + '</div>';
+  }
+  document.getElementById("rows").innerHTML = html;
+}
+render();
+setInterval(render, 30000);
+</script>
+</body>
+</html>
